@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>以荷定源模拟计算器</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="page-shell">
+      <header class="hero">
+        <div>
+          <p class="eyebrow">LOAD-DRIVEN RENEWABLE FITTING</p>
+          <h1>以荷定源模拟计算器</h1>
+          <p class="hero-copy">
+            输入少量关键电力参数。网页会自动拟合全年负荷、风电、光伏、储能和购电结果，并生成指标卡、柱形图和折线图。
+          </p>
+        </div>
+        <div class="hero-badge">
+          <span>8760h</span>
+          <strong>纯本地运行</strong>
+          <small>不依赖外部图表库。直接打开页面就能算。</small>
+        </div>
+      </header>
+
+      <main class="layout">
+        <aside class="panel control-panel">
+          <div class="panel-head">
+            <h2>关键输入</h2>
+            <div class="action-row">
+              <button id="applyPresetBtn" class="secondary-btn">套用模板</button>
+              <button id="runSimulationBtn" class="primary-btn">更新模拟</button>
+            </div>
+          </div>
+
+          <section class="field-group">
+            <h3>场景</h3>
+            <label>
+              行业模板
+              <select id="profilePreset">
+                <option value="dataCenter">算力中心</option>
+                <option value="industrialPark">通用园区</option>
+                <option value="chargingHub">重卡充电站</option>
+                <option value="hydrogen">绿电制氢</option>
+              </select>
+            </label>
+            <p class="preset-tip">切换模板后，点“套用模板”可自动填入更像行业实际的一组默认值。</p>
+            <label>
+              柔性负荷占比（%）
+              <input id="flexShare" type="number" min="0" max="40" step="1" value="12" />
+            </label>
+          </section>
+
+          <section class="field-group">
+            <h3>负荷</h3>
+            <label>
+              年平均负荷（MW）
+              <input id="avgLoadMw" type="number" min="1" step="1" value="68" />
+            </label>
+            <label>
+              峰值负荷（MW）
+              <input id="peakLoadMw" type="number" min="1" step="1" value="88" />
+            </label>
+            <label>
+              周末负荷折减（%）
+              <input id="weekendDropPct" type="number" min="0" max="40" step="1" value="5" />
+            </label>
+          </section>
+
+          <section class="field-group">
+            <h3>风光配置</h3>
+            <label>
+              风电装机（MW）
+              <input id="windCapacityMw" type="number" min="0" step="1" value="150" />
+            </label>
+            <label>
+              风电年利用系数
+              <input id="windCf" type="number" min="0" max="0.75" step="0.01" value="0.29" />
+            </label>
+            <label>
+              光伏装机（MW）
+              <input id="solarCapacityMw" type="number" min="0" step="1" value="90" />
+            </label>
+            <label>
+              光伏年利用系数
+              <input id="solarCf" type="number" min="0" max="0.45" step="0.01" value="0.17" />
+            </label>
+          </section>
+
+          <section class="field-group">
+            <h3>储能与电网</h3>
+            <label>
+              储能功率（MW）
+              <input id="storagePowerMw" type="number" min="0" step="1" value="60" />
+            </label>
+            <label>
+              储能时长（h）
+              <input id="storageHours" type="number" min="0" step="0.5" value="4" />
+            </label>
+            <label>
+              往返效率
+              <input id="roundTripEff" type="number" min="0.5" max="0.99" step="0.01" value="0.90" />
+            </label>
+            <label>
+              上网功率上限（MW）
+              <input id="exportLimitMw" type="number" min="0" step="1" value="0" />
+            </label>
+          </section>
+
+          <section class="field-group">
+            <h3>价格与碳因子</h3>
+            <label>
+              购电单价（元/MWh）
+              <input id="gridBuyPrice" type="number" min="0" step="10" value="680" />
+            </label>
+            <label>
+              上网电价（元/MWh）
+              <input id="gridSellPrice" type="number" min="0" step="10" value="320" />
+            </label>
+            <label>
+              电网碳排因子（kgCO2/kWh）
+              <input id="gridEmissionFactor" type="number" min="0" step="0.0001" value="0.5306" />
+            </label>
+          </section>
+
+          <section class="field-group notes">
+            <h3>口径说明</h3>
+            <p>按 8760 小时年度序列拟合。</p>
+            <p>风光年电量由装机和年利用系数估算，再分配到小时曲线。</p>
+            <p>当前版本按绿电转移型储能口径运行：富余绿电优先充电，发电偏少或晚高峰时优先放电补缺口。</p>
+            <p>碳排默认值按全国电力平均因子 0.5306 kgCO2/kWh 估算。</p>
+          </section>
+        </aside>
+
+        <section class="content">
+          <div class="metric-grid" id="metricGrid"></div>
+
+          <section class="panel chart-panel">
+            <div class="panel-head">
+              <div>
+                <h2>电力平衡与绿电消纳</h2>
+                <p>展示典型周的供电结构、总负荷和储能状态。</p>
+              </div>
+              <div class="legend-chip">典型周</div>
+            </div>
+            <div id="balanceChart" class="svg-host"></div>
+          </section>
+
+          <section class="panel chart-panel">
+            <div class="panel-head">
+              <div>
+                <h2>月度电量堆叠</h2>
+                <p>按月汇总风电、光伏、储能充放电、外购电和弃电。</p>
+              </div>
+            </div>
+            <div id="monthlyChart" class="svg-host"></div>
+          </section>
+
+          <section class="chart-row">
+            <section class="panel chart-panel half">
+              <div class="panel-head">
+                <div>
+                  <h2>能量流动追踪</h2>
+                  <p>把可再生、电网、储能与负荷之间的去向直观画出来。</p>
+                </div>
+              </div>
+              <div id="energyFlowChart" class="svg-host flow-host"></div>
+            </section>
+
+            <section class="panel chart-panel half">
+              <div class="panel-head">
+                <div>
+                  <h2>碳足迹追踪</h2>
+                  <p>把绿电消纳和购电碳排拆开，形成更容易解释的口径。</p>
+                </div>
+              </div>
+              <div id="carbonFlowChart" class="svg-host flow-host"></div>
+            </section>
+          </section>
+
+          <section class="panel chart-panel">
+            <div class="panel-head">
+              <div>
+                <h2>Pareto 前沿</h2>
+                <p>给出一组围绕当前方案的容量扰动样本，用来模拟前沿收敛和方案筛选。</p>
+              </div>
+            </div>
+            <div id="paretoChart" class="svg-host"></div>
+            <div class="table-wrap pareto-table">
+              <table id="paretoTable">
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>风电</th>
+                    <th>光伏</th>
+                    <th>储能</th>
+                    <th>绿电比例</th>
+                    <th>弃电率</th>
+                    <th>成本/万元</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="chart-row">
+            <section class="panel chart-panel half">
+              <div class="panel-head">
+                <div>
+                  <h2>关键结果</h2>
+                  <p>把常用结果压缩成一张表，便于快速复核。</p>
+                </div>
+              </div>
+              <div class="table-wrap">
+                <table id="summaryTable">
+                  <thead>
+                    <tr>
+                      <th>项目</th>
+                      <th>结果</th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </section>
+
+            <section class="panel chart-panel half">
+              <div class="panel-head">
+                <div>
+                  <h2>报告预览</h2>
+                  <p>这里只做网页预览，不生成 Markdown、Word 或 PDF 文件。</p>
+                </div>
+              </div>
+              <div class="preview-actions" id="reportActions">
+                <button class="preview-btn is-active" data-view="project">项目概况</button>
+                <button class="preview-btn" data-view="capacity">容量配置</button>
+                <button class="preview-btn" data-view="operation">运行摘要</button>
+                <button class="preview-btn" data-view="acceptance">验收摘要</button>
+                <button class="preview-btn ghost" id="copyReportBtn">复制当前文本</button>
+              </div>
+              <p class="acceptance-line" id="acceptanceLine"></p>
+              <div id="reportPreview" class="report-preview"></div>
+            </section>
+          </section>
+
+          <section class="panel source-panel">
+            <div class="panel-head">
+              <div>
+                <h2>工程方法与来源</h2>
+                <p>这里用的是简化拟合方法，不是严格 MILP 求解。下面给出默认口径和官方来源。</p>
+              </div>
+            </div>
+            <ul>
+              <li>
+                发电利用系数按实际发电量与最大可能发电量之比处理。来源：
+                <a href="https://www.eia.gov/todayinenergy/detail.php?id=42995" target="_blank" rel="noreferrer">EIA capacity factor</a>
+              </li>
+              <li>
+                光伏年发电估算思路参考 NREL PVWatts 与 SAM 的发电建模。来源：
+                <a href="https://www.nrel.gov/docs/fy18osti/67399.pdf" target="_blank" rel="noreferrer">NREL SAM PV reference</a>
+              </li>
+              <li>
+                购电碳排按购电量乘电网排放因子核算。来源：
+                <a href="https://www.epa.gov/climateleadership/scope-1-and-scope-2-inventory-guidance" target="_blank" rel="noreferrer">US EPA Scope 2 Guidance</a>
+              </li>
+              <li>
+                默认碳因子取 0.5306 kgCO2/kWh。这个值来自生态环境部与国家统计局发布的全国电力平均二氧化碳排放因子公告。若你有省级因子，可以直接改输入框。
+              </li>
+            </ul>
+          </section>
+        </section>
+      </main>
+    </div>
+
+    <script src="./app.js"></script>
+  </body>
+</html>
